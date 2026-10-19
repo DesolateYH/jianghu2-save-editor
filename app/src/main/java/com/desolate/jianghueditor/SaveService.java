@@ -32,13 +32,13 @@ public class SaveService extends ISaveService.Stub {
     }
     private File save(String filename) throws Exception {
         if (filename == null || !filename.matches("savefile[0-9]+\\.json"))
-            throw new IllegalArgumentException("???????");
+            throw new IllegalArgumentException("非法存档文件名");
         File file = new File(ROOT, filename);
-        if (!file.isFile()) throw new IllegalStateException("??????" + filename);
+        if (!file.isFile()) throw new IllegalStateException("找不到存档：" + filename);
         return file;
     }
     private byte[] read(File file) throws Exception {
-        if (file.length() > MAX_BYTES) throw new IllegalStateException("???? 128 MB?????");
+        if (file.length() > MAX_BYTES) throw new IllegalStateException("文件超过 128 MB，停止读取");
         return Files.readAllBytes(file.toPath());
     }
     private JSONObject snapshot(File file, byte[] bytes) throws Exception {
@@ -52,7 +52,7 @@ public class SaveService extends ISaveService.Stub {
         return reply(() -> {
             File[] files = ROOT.listFiles(f -> f.isFile() && f.getName().matches("savefile[0-9]+\\.json"));
             if (files == null) throw new IllegalStateException(
-                "???????????? Shizuku ???????????????");
+                "无法读取游戏目录，请检查 Shizuku 权限、系统限制或是否安装了游戏");
             Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
             JSONArray out = new JSONArray();
             for (File f : files) out.put(new JSONObject().put("filename", f.getName())
@@ -72,9 +72,9 @@ public class SaveService extends ISaveService.Stub {
         String output = new String(buffer.toByteArray(), StandardCharsets.UTF_8).trim();
         int result = p.waitFor();
         if (result == 0 && !output.isEmpty())
-            throw new IllegalStateException("????????????????????????");
+            throw new IllegalStateException("游戏仍在运行，请在系统设置中强行停止游戏后再保存");
         if (result != 0 && result != 1)
-            throw new IllegalStateException("??????????????");
+            throw new IllegalStateException("无法确认游戏已退出，停止写入");
     }
     private void durableWrite(File file, byte[] bytes) throws Exception {
         try (FileOutputStream stream = new FileOutputStream(file)) {
@@ -83,14 +83,14 @@ public class SaveService extends ISaveService.Stub {
         }
     }
     private File backup(File original, byte[] bytes) throws Exception {
-        if (!BACKUPS.isDirectory() && !BACKUPS.mkdirs()) throw new IllegalStateException("????????");
+        if (!BACKUPS.isDirectory() && !BACKUPS.mkdirs()) throw new IllegalStateException("无法创建备份目录");
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(new Date());
         File folder = new File(BACKUPS, original.getName() + "." + stamp);
-        if (!folder.mkdir()) throw new IllegalStateException("??????");
+        if (!folder.mkdir()) throw new IllegalStateException("无法创建备份");
         File copy = new File(folder, original.getName());
         durableWrite(copy, bytes);
         if (!SaveCodec.hash(read(copy)).equals(SaveCodec.hash(bytes)))
-            throw new IllegalStateException("??????");
+            throw new IllegalStateException("备份校验失败");
         File meta = new File(ROOT, original.getName().replace(".json", ""));
         if (meta.isFile()) durableWrite(new File(folder, meta.getName()), read(meta));
         return folder;
@@ -98,28 +98,28 @@ public class SaveService extends ISaveService.Stub {
     private JSONObject commit(File file, String expectedHash, byte[] before, byte[] after) throws Exception {
         gameStopped();
         if (!SaveCodec.hash(before).equals(expectedHash))
-            throw new IllegalStateException("???????????????");
+            throw new IllegalStateException("存档已改变，请重新读取后再修改");
         File backup = backup(file, before);
         File temporary = File.createTempFile(".jianghu-editor-", ".tmp", ROOT);
         try {
             durableWrite(temporary, after);
             if (!SaveCodec.hash(read(temporary)).equals(SaveCodec.hash(after)))
-                throw new IllegalStateException("????????");
+                throw new IllegalStateException("临时文件校验失败");
             gameStopped();
             if (!SaveCodec.hash(read(file)).equals(expectedHash))
-                throw new IllegalStateException("?????????????????");
+                throw new IllegalStateException("存档在保存期间发生变化，已取消写入");
             // Atomic rename prevents an interrupted write from leaving a truncated save.
             Files.move(temporary.toPath(), file.toPath(),
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             byte[] verified = read(file);
             if (!SaveCodec.hash(verified).equals(SaveCodec.hash(after)))
-                throw new IllegalStateException("????????????" + backup);
+                throw new IllegalStateException("写回校验失败，备份位于：" + backup);
             return snapshot(file, verified).put("backup", backup.getAbsolutePath());
         } finally { if (temporary.exists()) temporary.delete(); }
     }
     @Override public synchronized String writeSave(String filename, String expectedHash, String changes) {
         return reply(() -> {
-            if (changes == null || changes.length() > 32768) throw new IllegalArgumentException("??????");
+            if (changes == null || changes.length() > 32768) throw new IllegalArgumentException("修改数据过大");
             File f = save(filename);
             byte[] before = read(f);
             String after = SaveCodec.patch(new String(before, StandardCharsets.UTF_8), new JSONObject(changes));
@@ -143,7 +143,7 @@ public class SaveService extends ISaveService.Stub {
         return reply(() -> {
             File f = save(filename);
             if (name == null || !name.matches(java.util.regex.Pattern.quote(filename) + "\\.[0-9-]+"))
-                throw new IllegalArgumentException("???????");
+                throw new IllegalArgumentException("非法备份文件名");
             byte[] after = read(new File(new File(BACKUPS, name), filename));
             SaveCodec.attributes(new String(after, StandardCharsets.UTF_8));
             return commit(f, expectedHash, read(f), after);

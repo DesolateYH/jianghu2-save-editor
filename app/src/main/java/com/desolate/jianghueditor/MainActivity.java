@@ -38,10 +38,10 @@ public class MainActivity extends Activity {
         .daemon(false).processNameSuffix("save").debuggable(false).version(1);
     private final Shizuku.OnBinderReceivedListener received = () -> runOnUiThread(this::updateStatus);
     private final Shizuku.OnBinderDeadListener dead = () -> runOnUiThread(() -> {
-        service = null; binding = false; updateStatus(); message("Shizuku ?????????");
+        service = null; binding = false; updateStatus(); message("Shizuku 已断开，请重新连接");
     });
     private final Shizuku.OnRequestPermissionResultListener permission = (code, result) ->
-        runOnUiThread(() -> { if (result == PackageManager.PERMISSION_GRANTED) bind(); else message("??? Shizuku ??"); });
+        runOnUiThread(() -> { if (result == PackageManager.PERMISSION_GRANTED) bind(); else message("未获得 Shizuku 授权"); });
     private final ServiceConnection connection = new ServiceConnection() {
         public void onServiceConnected(ComponentName name, IBinder binder) {
             runOnUiThread(() -> {
@@ -74,18 +74,18 @@ public class MainActivity extends Activity {
             }
             return insets;
         });
-        body.addView(text("??? ? ????", 25, FG));
-        body.addView(text("Shizuku ???? / ????", 13, MUTED));
+        body.addView(text("江湖Ⅱ · 存档编辑", 25, FG));
+        body.addView(text("Shizuku 直读直写 / 离线处理", 13, MUTED));
         status = text("", 14, MUTED); body.addView(status);
-        connect = button("????? Shizuku", v -> authorize()); body.addView(connect);
-        refresh = button("??????", v -> loadList()); body.addView(refresh);
-        body.addView(text("?????Android/data/com.YiMoXuan.XYZJF/files", 12, MUTED));
+        connect = button("授权并连接 Shizuku", v -> authorize()); body.addView(connect);
+        refresh = button("刷新存档列表", v -> loadList()); body.addView(refresh);
+        body.addView(text("存档目录：Android/data/com.YiMoXuan.XYZJF/files", 12, MUTED));
         saveList = column(); body.addView(saveList);
-        detail = text("??????????", 16, FG); body.addView(detail);
-        body.addView(text("????????????????????????????????????????????????", 13, MUTED));
+        detail = text("连接后选择一个存档。", 16, FG); body.addView(detail);
+        body.addView(text("下面是存档基础值，不是面板最终值。缺失字段不补写；等级字段锁定。输入暂存在界面，点击保存才写入。", 13, MUTED));
         category = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
-            new String[]{"????","????","?????","?????","?????"});
+            new String[]{"全部属性","基础属性","战斗与五行","人物与资源","武学与生活"});
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         category.setAdapter(adapter); body.addView(category);
         category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
@@ -96,12 +96,12 @@ public class MainActivity extends Activity {
         });
         fields = column(); body.addView(fields);
         stopped = new CheckBox(this);
-        stopped.setText("???????????????????");
+        stopped.setText("我已退出并强行停止游戏，确认修改此存档");
         stopped.setTextColor(FG); body.addView(stopped);
-        apply = button("???????", v -> saveChanges()); body.addView(apply);
-        restore = button("???? / ??", v -> backups()); body.addView(restore);
+        apply = button("备份并保存修改", v -> saveChanges()); body.addView(apply);
+        restore = button("查看备份 / 恢复", v -> backups()); body.addView(restore);
         notice = text("", 13, MUTED); body.addView(notice);
-        body.addView(text("?????????? JianghuEditorBackups ??????????????????????????????????", 12, MUTED));
+        body.addView(text("备份保存在游戏目录的 JianghuEditorBackups 文件夹。卸载游戏或清除游戏数据可能删除这些备份，请另行保留重要存档。", 12, MUTED));
         Shizuku.addBinderReceivedListenerSticky(received);
         Shizuku.addBinderDeadListener(dead);
         Shizuku.addRequestPermissionResultListener(permission);
@@ -122,8 +122,8 @@ public class MainActivity extends Activity {
     private void message(String value) { notice.setText(value); }
     private void updateStatus() {
         boolean running = Shizuku.pingBinder();
-        status.setText(service != null ? "Shizuku ??????????" :
-            binding ? "?????????" : running ? "Shizuku ??????????" : "Shizuku ??????? Shizuku ?????");
+        status.setText(service != null ? "Shizuku 已连接，可以读取存档" :
+            binding ? "正在连接用户服务…" : running ? "Shizuku 已启动，请授权并连接" : "Shizuku 未启动，请先在 Shizuku 应用中启动");
         connect.setEnabled(!busy && !binding);
         refresh.setEnabled(!busy && service != null);
         apply.setEnabled(!busy && service != null && current != null);
@@ -136,22 +136,22 @@ public class MainActivity extends Activity {
     }
     private void authorize() {
         try {
-            if (!Shizuku.pingBinder()) { message("???? Shizuku ????????????"); return; }
-            if (Shizuku.isPreV11()) { message("??? Shizuku ???"); return; }
+            if (!Shizuku.pingBinder()) { message("请先打开 Shizuku 并启动服务，再回到这里。"); return; }
+            if (Shizuku.isPreV11()) { message("请更新 Shizuku 后重试"); return; }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) bind();
             else Shizuku.requestPermission(1);
-        } catch (Exception e) { message("?????" + e.getMessage()); }
+        } catch (Exception e) { message("授权失败：" + e.getMessage()); }
     }
     private void bind() {
         try { binding = true; updateStatus(); Shizuku.bindUserService(args, connection); }
-        catch (Exception e) { binding = false; updateStatus(); message("?????" + e.getMessage()); }
+        catch (Exception e) { binding = false; updateStatus(); message("连接失败：" + e.getMessage()); }
     }
     interface Call { String run(ISaveService target) throws Exception; }
     interface Success { void accept(Object data) throws Exception; }
     private void task(Call call, Success success) {
         if (busy || service == null) return;
         ISaveService target = service;
-        busy = true; updateStatus(); message("?????????");
+        busy = true; updateStatus(); message("正在处理，请稍候…");
         worker.execute(() -> {
             try {
                 JSONObject reply = new JSONObject(call.run(target));
@@ -161,13 +161,13 @@ public class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     busy = false;
                     try { message(""); success.accept(data); }
-                    catch (Exception e) { message("?????" + e.getMessage()); }
+                    catch (Exception e) { message("处理失败：" + e.getMessage()); }
                     updateStatus();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
-                    busy = false; updateStatus(); message("?????" + e.getMessage());
+                    busy = false; updateStatus(); message("操作失败：" + e.getMessage());
                 });
             }
         });
@@ -181,31 +181,31 @@ public class MainActivity extends Activity {
     }
     private void discardThen(Runnable action) {
         if (!dirty()) { action.run(); return; }
-        new AlertDialog.Builder(this).setTitle("???????")
-            .setMessage("?????????????")
-            .setNegativeButton("??",null).setPositiveButton("?????",(d,w)->action.run()).show();
+        new AlertDialog.Builder(this).setTitle("有未保存的修改")
+            .setMessage("继续会丢弃当前输入的修改。")
+            .setNegativeButton("取消",null).setPositiveButton("丢弃并继续",(d,w)->action.run()).show();
     }
     private void loadList() {
         discardThen(() -> task(ISaveService::listSaves, data -> {
             JSONArray list = (JSONArray)data;
             saveList.removeAllViews();
-            if (list.length() == 0) message("????????? savefile*.json ??");
+            if (list.length() == 0) message("目录可读取，但没有 savefile*.json 存档");
             for(int i=0;i<list.length();i++) {
                 JSONObject item = list.getJSONObject(i);
                 String file = item.getString("filename");
                 String time = new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
                     .format(new java.util.Date(item.getLong("modified")));
-                saveList.addView(button(file + "  ?  " + time + "  ?  " +
+                saveList.addView(button(file + "  ·  " + time + "  ·  " +
                     String.format(java.util.Locale.CHINA,"%.1f MB",item.getLong("size")/1048576.0),
                     v -> discardThen(() -> load(file))));
             }
-            current = null; inputs.clear(); fields.removeAllViews(); detail.setText("????????????????");
+            current = null; inputs.clear(); fields.removeAllViews(); detail.setText("请选择存档，列表按最近修改排序。");
         }));
     }
     private void load(String file) { task(s -> s.readSave(file), data -> display((JSONObject)data)); }
     private void display(JSONObject data) throws Exception {
         current = data; inputs.clear(); fields.removeAllViews(); stopped.setChecked(false);
-        detail.setText(data.getString("name") + "\n" + data.getString("filename") + " ? " + data.getString("saveTime"));
+        detail.setText(data.getString("name") + "\n" + data.getString("filename") + " · " + data.getString("saveTime"));
         JSONObject attrs = data.getJSONObject("attributes");
         for(int id=0;id<SaveCodec.NAMES.length;id++) {
             String key = Integer.toString(id);
@@ -238,27 +238,27 @@ public class MainActivity extends Activity {
     }
     private void saveChanges() {
         if(current==null)return;
-        if(!stopped.isChecked()){message("???????????????????");return;}
+        if(!stopped.isChecked()){message("请先退出并强行停止游戏，然后勾选确认。");return;}
         try {
             JSONObject changes = new JSONObject(), before = current.getJSONObject("attributes");
             for(Map.Entry<String,EditText> e:inputs.entrySet()) {
                 if(e.getKey().equals("72"))continue;
                 BigDecimal n = new BigDecimal(e.getValue().getText().toString().trim());
                 if(n.signum()<0||n.compareTo(new BigDecimal("1000000000"))>0)
-                    throw new IllegalArgumentException(SaveCodec.NAMES[Integer.parseInt(e.getKey())]+" ??????");
+                    throw new IllegalArgumentException(SaveCodec.NAMES[Integer.parseInt(e.getKey())]+" 超出允许范围");
                 if(n.compareTo(new BigDecimal(before.get(e.getKey()).toString()))!=0) {
                     Number value;
                     try { value=n.longValueExact(); } catch(ArithmeticException ignored){value=n.doubleValue();}
                     changes.put(e.getKey(),value);
                 }
             }
-            if(changes.length()==0){message("?????????");return;}
+            if(changes.length()==0){message("没有需要保存的修改");return;}
             String file=current.getString("filename"), hash=current.getString("hash");
             task(s->s.writeSave(file,hash,changes.toString()), data->{
                 JSONObject result=(JSONObject)data; display(result);
-                message("???????????\n???"+result.getString("backup"));
+                message("保存成功，已回读校验。\n备份："+result.getString("backup"));
             });
-        }catch(Exception e){message("?????"+e.getMessage());}
+        }catch(Exception e){message("输入无效："+e.getMessage());}
     }
     private void backups() {
         if(current==null)return;
@@ -266,19 +266,19 @@ public class MainActivity extends Activity {
             String file=current.optString("filename"), hash=current.optString("hash");
             task(s->s.listBackups(file),data->{
                 JSONArray list=(JSONArray)data;
-                if(list.length()==0){message("??????????");return;}
+                if(list.length()==0){message("此存档尚无编辑器备份");return;}
                 String[] names=new String[list.length()];
                 for(int i=0;i<list.length();i++)names[i]=list.getString(i);
-                new AlertDialog.Builder(this).setTitle("????????")
+                new AlertDialog.Builder(this).setTitle("选择要恢复的备份")
                     .setItems(names,(d,index)->{
-                        if(!stopped.isChecked()){message("???????????????");return;}
-                        new AlertDialog.Builder(this).setTitle("????")
-                            .setMessage("?????? "+file+"??????????????")
-                            .setNegativeButton("??",null).setPositiveButton("??",(dialog,which)->
+                        if(!stopped.isChecked()){message("恢复前也需要退出游戏并勾选确认");return;}
+                        new AlertDialog.Builder(this).setTitle("确认恢复")
+                            .setMessage("用此备份替换 "+file+"。恢复前会再次备份当前存档。")
+                            .setNegativeButton("取消",null).setPositiveButton("恢复",(dialog,which)->
                                 task(s->s.restoreBackup(file,hash,names[index]),result->{
-                                    display((JSONObject)result); message("???????????????????");
+                                    display((JSONObject)result); message("恢复成功，已备份恢复前的存档并回读校验");
                                 })).show();
-                    }).setNegativeButton("??",null).show();
+                    }).setNegativeButton("取消",null).show();
             });
         });
     }

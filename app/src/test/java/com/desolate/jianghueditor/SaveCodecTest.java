@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 
 public class SaveCodecTest {
     private String sample() {
-        return "\uFEFF{\n\"playername\":\"???\",\"saveTime\":\"test\","
+        return "\uFEFF{\n\"playername\":\"沈雁弓\",\"saveTime\":\"test\","
             + "\"other\":{\"m_valueBase\":\"not player\"},"
             + "\"playerentity\":{\"1\":{\"m_valueBase\":\"{\\\"7\\\":3,\\\"6\\\":20,\\\"72\\\":1000}\","
             + "\"eyeliner\":1,\"Eyeliner\":2}},\"tail\":\"untouched\"}";
@@ -21,7 +21,7 @@ public class SaveCodecTest {
         assertEquals(before.substring(0,a.start()),after.substring(0,b.start()));
         assertEquals(before.substring(a.end()),after.substring(b.end()));
         assertTrue(after.startsWith("\uFEFF"));
-        assertEquals("???",SaveCodec.meta(after,"playername"));
+        assertEquals("沈雁弓",SaveCodec.meta(after,"playername"));
     }
     @Test public void multipleAndDecimalChanges() throws Exception {
         String result=SaveCodec.patch(sample(),new JSONObject().put("7",12.5).put("6",30));
